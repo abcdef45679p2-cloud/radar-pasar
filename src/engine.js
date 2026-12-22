@@ -24,6 +24,8 @@ export const METHODS = {
 const PIV = 3; // kekuatan pivot (candle kiri/kanan)
 export const SL_BUFS = [0.1, 0.2, 0.3, 0.5, 0.8, 1.2]; // buffer SL dalam ATR (dari tipis ke lebar)
 export const RRS = [1, 1.5, 2, 3];
+export const FAR_RRS = [4, 8, 12]; // SL 1/4 dari 1R, 2R, 3R
+const FAR_BARS = 200;
 const MAX_BARS = 60; // batas waktu trade di backtest
 const ZONE_AGE = 150;
 
@@ -220,7 +222,7 @@ function levels(s, a, buf, rr) {
   return { entry, sl, tp: entry + s.dir * rr * risk, tp1: entry + s.dir * risk, risk };
 }
 
-function simulate(c, s, a, buf, rr, fee) {
+function simulate(c, s, a, buf, rr, fee, maxB = MAX_BARS) {
   const L = levels(s, a, buf, rr); if (!L) return null;
   const { sl, tp, risk, entry } = L, last = c.length - 1;
   const feeR = (2 * fee * entry) / risk;
@@ -228,20 +230,20 @@ function simulate(c, s, a, buf, rr, fee) {
     const x = c[s.i];
     if ((s.dir === 1 && x.low <= sl) || (s.dir === -1 && x.high >= sl)) return { r: -1 - feeR, w: 0 };
   }
-  for (let k = s.i + 1; k <= Math.min(last, s.i + MAX_BARS); k++) {
+  for (let k = s.i + 1; k <= Math.min(last, s.i + maxB); k++) {
     const x = c[k];
     if (s.dir === 1) { if (x.low <= sl) return { r: -1 - feeR, w: 0 }; if (x.high >= tp) return { r: rr - feeR, w: 1 }; }
     else { if (x.high >= sl) return { r: -1 - feeR, w: 0 }; if (x.low <= tp) return { r: rr - feeR, w: 1 }; }
   }
-  if (s.i + MAX_BARS > last) return null; // masih berjalan, tidak dihitung
-  return { r: ((c[s.i + MAX_BARS].close - entry) * s.dir) / risk - feeR, w: 0 };
+  if (s.i + maxB > last) return null; // masih berjalan, tidak dihitung
+  return { r: ((c[s.i + maxB].close - entry) * s.dir) / risk - feeR, w: 0 };
 }
 
-function statsFor(c, ind, sigs, buf, rr, fee) {
+function statsFor(c, ind, sigs, buf, rr, fee, maxB = MAX_BARS) {
   let n = 0, w = 0, sum = 0, slPct = 0;
   for (const s of sigs) {
     const a = ind.atr[s.i]; if (!a) continue;
-    const r = simulate(c, s, a, buf, rr, fee); if (!r) continue;
+    const r = simulate(c, s, a, buf, rr, fee, maxB); if (!r) continue;
     n++; w += r.w; sum += r.r;
     slPct += Math.abs(s.entry - (s.dir === 1 ? s.lo - buf * a : s.hi + buf * a)) / s.entry;
   }
@@ -274,7 +276,9 @@ export function analyze(c, opts = {}) {
     // SL tertipis yang tetap menguntungkan dengan RR yang sama
     let tight = null;
     if (best) tight = grid.filter((g) => g.rr === best.rr && g.n >= o.minSample && g.exp > 0).sort((x, y) => x.buf - y.buf)[0];
-    methods[m] = { key: m, ...METHODS[m], count: sigs.length, grid, best, tight };
+    const farGrid = [];
+    for (const buf of SL_BUFS) for (const rr of FAR_RRS) farGrid.push(statsFor(c, ind, sigs, buf, rr, fee, FAR_BARS));
+    methods[m] = { key: m, ...METHODS[m], count: sigs.length, grid, farGrid, best, tight };
   }
 
   // setup yang hidup sekarang
