@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Radar Pasar · Futures Probability Engine</title>
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+  <header class="top">
+    <div class="brand"><span class="dot"></span> RADAR<b>PASAR</b></div>
+    <nav class="markets" id="markets"></nav>
+    <select id="symbol"></select>
+    <div class="tfs" id="tfs"></div>
+    <div class="price"><span id="price">-</span><small id="chg"></small></div>
+    <div class="bias" title="Bias gabungan tren, momentum & setup">
+      <div class="bias-bar"><div id="biasFill"></div></div>
+      <span id="biasTxt">BIAS -</span>
+    </div>
+    <div class="actions">
+      <button id="btnScan">⚡ Scanner</button>
+      <button id="btnMtf">🧭 Multi-TF</button>
+      <button id="btnSet">⚙️</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="chartbox">
+      <div id="chart"></div>
+      <canvas id="overlay"></canvas>
+      <div class="legend" id="legend"></div>
+      <div class="status" id="status">Memuat…</div>
+      <div class="toggles">
+        <label><input type="checkbox" id="tgAll" /> Tampilkan semua zona</label>
+        <label><input type="checkbox" id="tgInd" checked /> EMA & BB</label>
+        <label><input type="checkbox" id="tgLive" checked /> Live</label>
+      </div>
+    </section>
+
+    <aside>
+      <div class="card">
+        <div class="card-h">🎯 Setup probabilitas tinggi <small id="setupCount"></small></div>
+        <div id="setups" class="setups"></div>
+      </div>
+
+      <div class="card" id="calcCard">
+        <div class="card-h">🧮 Rencana trade futures</div>
+        <div id="calc" class="calc"><p class="muted">Pilih setup di atas.</p></div>
+      </div>
+
+      <div class="card">
+        <div class="card-h">📊 Data futures <small>OKX perpetual</small></div>
+        <div id="futures" class="futures"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-h">🤖 AI Analyst <small id="aiModel"></small></div>
+        <button id="btnAi" class="glow">Analisa sekarang</button>
+        <div id="ai" class="ai"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-h">🏆 Rapor metode <small>diuji di histori koin ini</small></div>
+        <div id="methods" class="methods"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-h">🔔 Alert</div>
+        <div class="alert-row">
+          <input id="alertPrice" type="number" step="any" placeholder="Harga" />
+          <button id="btnAlert">Tambah</button>
+        </div>
+        <label class="chk"><input type="checkbox" id="autoAlert" checked /> Beri tahu saat setup baru muncul</label>
+        <div id="alerts" class="alerts"></div>
+      </div>
+    </aside>
+  </main>
+
+  <dialog id="dlgSet">
+    <form method="dialog" class="dlg">
+      <h3>Pengaturan</h3>
+      <label>Twelve Data API key <small>(forex & komoditas, gratis di twelvedata.com)</small><input id="sTd" type="password" autocomplete="off" /></label>
+      <label>Gemini API key <small>(AI Analyst, dari aistudio.google.com)</small><input id="sGem" type="password" autocomplete="off" /></label>
+      <label>Model Gemini<input id="sModel" /></label>
+      <div class="grid2">
+        <label>Saldo (USDT)<input id="sBal" type="number" step="any" /></label>
+        <label>Risiko per trade (%)<input id="sRisk" type="number" step="any" /></label>
+        <label>Leverage<input id="sLev" type="number" min="1" max="125" /></label>
+        <label>Fee per sisi (%)<input id="sFee" type="number" step="any" /></label>
+        <label>Win rate minimum (%)<input id="sMinWin" type="number" /></label>
+        <label>Sampel minimum<input id="sMinN" type="number" /></label>
+      </div>
+      <label>Prioritas
+        <select id="sMode">
+          <option value="win">Win rate tertinggi</option>
+          <option value="exp">Profit rata-rata tertinggi (expectancy)</option>
+        </select>
+      </label>
+      <p class="muted">Key disimpan hanya di browser ini.</p>
+      <menu><button value="cancel">Batal</button><button id="saveSet" value="ok" class="glow">Simpan</button></menu>
+    </form>
+  </dialog>
+
+  <dialog id="dlgScan">
+    <div class="dlg wide">
+      <h3>⚡ Scanner <small id="scanInfo"></small></h3>
+      <div id="scanOut" class="scan"></div>
+      <menu><button id="scanRun" class="glow">Scan ulang</button><button id="scanClose">Tutup</button></menu>
+    </div>
+  </dialog>
+
+  <dialog id="dlgMtf">
+    <div class="dlg wide">
+      <h3>🧭 Multi-timeframe <small id="mtfSym"></small></h3>
+      <div id="mtfOut" class="scan"></div>
+      <menu><button id="mtfClose">Tutup</button></menu>
+    </div>
+  </dialog>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
