@@ -1,6 +1,6 @@
 import { createChart, CandlestickSeries, LineSeries, HistogramSeries, createSeriesMarkers } from 'lightweight-charts';
 import { MARKETS, TIMEFRAMES, tfOf, fetchCandles, fetchFutures, askGemini, baseOf } from './data.js';
-import { analyze, futuresCalc, trendOf, METHODS } from './engine.js';
+import { analyze, futuresCalc, trendOf, METHODS, FAR_RRS } from './engine.js';
 
 const $ = (id) => document.getElementById(id);
 const LS = 'radarPasar.v1';
@@ -46,9 +46,24 @@ const mL = line('#00d1ff', 1, 0, 2), mSg = line('#ffc542', 1, 0, 2);
 try { const p = chart.panes(); p[1].setHeight(80); p[2].setHeight(80); } catch (e) { /* versi lama */ }
 const markers = createSeriesMarkers(cs, []);
 let priceLines = [];
+window.addEventListener('error', (e) => status('Error: ' + (e.message || e.error)));
+window.addEventListener('unhandledrejection', (e) => status('Error: ' + ((e.reason && e.reason.message) || e.reason)));
 
+let resetView = false;
+const allSeries = () => [cs, volS, e20, e50, e200, bbU, bbL, rsiS, mH, mL, mSg];
 function drawChart() {
+  try { drawChartInner(); } catch (e) { console.error(e); status('Chart error: ' + e.message); }
+}
+function drawChartInner() {
   const c = candles, I = R.ind, d = dec(c[c.length - 1].close);
+  if (resetView) {
+    // ganti timeframe/simbol: kosongkan semua dulu, skala harga kembali otomatis
+    priceLines.forEach((l) => { try { cs.removePriceLine(l); } catch (e) { /* */ } }); priceLines = [];
+    markers.setMarkers([]);
+    allSeries().forEach((x) => x.setData([]));
+    chart.priceScale('right').applyOptions({ autoScale: true });
+    cs.priceScale().applyOptions({ autoScale: true });
+  }
   cs.applyOptions({ priceFormat: { type: 'price', precision: d, minMove: Math.pow(10, -d) } });
   cs.setData(c);
   volS.setData(c.map((x) => ({ time: x.time, value: x.volume, color: x.close >= x.open ? '#00e5a02a' : '#ff3d712a' })));
@@ -68,6 +83,7 @@ function drawChart() {
   }
   mk.sort((a, b) => a.time - b.time);
   markers.setMarkers(mk);
+  if (resetView) { chart.timeScale().fitContent(); chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, c.length - 160), to: c.length + 10 }); resetView = false; }
   drawSelectedLines();
 }
 
@@ -76,18 +92,19 @@ function levelsOf(s) {
   const a = R.ind.atr[s.i] || R.atr;
   const sl = s.dir === 1 ? s.lo - buf * a : s.hi + buf * a;
   const risk = (s.entry - sl) * s.dir;
-  return { buf, sl, risk, tp1: s.entry + s.dir * risk, tp: s.entry + s.dir * s.rr * risk };
+  return { buf, sl, risk, tp1: s.entry + s.dir * risk, tp: s.entry + s.dir * s.rr * risk, far: FAR_RRS.map((k) => ({ rr: k, price: s.entry + s.dir * k * risk })) };
 }
 
 function drawSelectedLines() {
   priceLines.forEach((l) => cs.removePriceLine(l)); priceLines = [];
   if (!sel) return;
   const L = levelsOf(sel);
-  const add = (price, color, title, style = 0) => priceLines.push(cs.createPriceLine({ price, color, lineWidth: 1, lineStyle: style, axisLabelVisible: true, title }));
+  const add = (price, color, title, style = 0) => { if (price == null || !isFinite(price) || price <= 0) return; try { priceLines.push(cs.createPriceLine({ price, color, lineWidth: 1, lineStyle: style, axisLabelVisible: true, title })); } catch (e) { /* lewati garis yang tidak valid */ } };
   add(sel.entry, '#00d1ff', 'ENTRY');
   add(L.sl, '#ff3d71', 'SL');
   add(L.tp1, '#00e5a0', 'TP1 1R', 2);
   add(L.tp, '#00e5a0', `TP2 ${sel.rr}R`);
+  L.far.forEach((f, k) => add(f.price, '#7dffcf', `TP${k + 1} RR 1:${f.rr}`, 1));
   if (S.market === 'crypto') {
     const f = futuresCalc({ entry: sel.entry, sl: L.sl, dir: sel.dir, balance: S.bal, riskPct: S.risk, lev: S.lev });
     add(f.liq, '#ffc542', `LIKUIDASI ${S.lev}x`, 1);
@@ -179,8 +196,8 @@ async function load(reset = false) {
     if (id !== loadId) return;
     if (c.length < 260) throw new Error(`Data terlalu sedikit (${c.length} candle) untuk diuji.`);
     candles = c;
+    if (reset) resetView = true;
     runAnalysis(reset);
-    if (reset) chart.timeScale().setVisibleLogicalRange({ from: c.length - 160, to: c.length + 10 });
     status(`Live · diperbarui ${new Date().toLocaleTimeString('id-ID')}`);
     if (S.market === 'crypto') fetchFutures(S.symbol).then((f) => { if (id === loadId) { fut = f; renderFutures(); renderSetups(); } });
     else { fut = null; renderFutures(); }
@@ -251,6 +268,7 @@ function renderSetups() {
     return `<div class="setup ${s.dir === 1 ? 'long' : 'short'} ${s === sel ? 'sel' : ''}" data-k="${R.setups.indexOf(s)}">
       <div class="row"><span><span class="dir">${s.dir === 1 ? 'LONG' : 'SHORT'}</span> · ${esc(s.method.name)}</span>${winTxt}</div>
       <div class="muted">${s.kind === 'zona' ? 'Pasang limit di zona' : 'Sinyal baru terbentuk'} · Entry <b>${fmt(s.entry)}</b> · SL ${fmt(L.sl)} · TP ${fmt(L.tp)}</div>
+      <div class="muted">${farTxt(s, L)}</div>
       <div>${st ? `<span class="badge">${st.wins}/${st.n} kena TP</span><span class="badge v">RR 1:${s.rr}</span><span class="badge ${st.exp >= 0.3 ? 'g' : 'y'}">+${st.exp.toFixed(2)}R/trade</span>` : ''}
       ${s.conf > 1 ? `<span class="badge g">Konfluensi ×${s.conf}: ${s.confMethods.map((m) => METHODS[m].short).join(' + ')}</span>` : ''}
       <span class="badge ${s.pdGood ? 'g' : 'y'}">${s.pd}</span>${crowdTags(s)}</div>
@@ -262,6 +280,12 @@ $('setups').onclick = (e) => {
   sel = R.setups[+el.dataset.k]; selBuf = null;
   renderSetups(); renderCalc(); drawSelectedLines();
 };
+
+function farStats(s, buf) {
+  const g = (s.method && s.method.farGrid) || [];
+  return FAR_RRS.map((rr) => g.find((x) => x.rr === rr && x.buf === buf) || { rr, n: 0, win: 0, wins: 0, exp: 0 });
+}
+const farTxt = (s, L) => farStats(s, L.buf).map((f, k) => `RR 1:${f.rr} ${fmt(L.far[k].price)} <b class="${winCls(f.win)}">${f.n ? pct(f.win) : '-'}</b>`).join(' · ');
 
 function renderCalc() {
   if (!sel) { $('calc').innerHTML = '<p class="muted">Pilih setup di atas.</p>'; return; }
@@ -284,6 +308,7 @@ function renderCalc() {
       <tr><td>Stop-loss</td><td class="r down">${fmt(L.sl)} <small>(${f.slPct.toFixed(2)}% · buffer ${L.buf} ATR)</small></td></tr>
       <tr><td>TP1 (1R, geser SL ke entry)</td><td class="r up">${fmt(L.tp1)}</td></tr>
       <tr><td>TP2 (${s.rr}R)</td><td class="r up">${fmt(L.tp)}</td></tr>
+      ${farStats(s, L.buf).map((f, k) => `<tr><td>TP${k + 1} RR 1:${f.rr} <small>(SL = 1/4 dari ${k + 1})</small></td><td class="r up">${fmt(L.far[k].price)} <small>${f.n ? `${pct(f.win)} · ${f.wins}/${f.n} · ${f.exp >= 0 ? '+' : ''}${f.exp.toFixed(2)}R` : 'belum ada data'}</small></td></tr>`).join('')}
       <tr><td>Win rate histori</td><td class="r">${st && st.n ? `<b class="${winCls(st.win)}">${pct(st.win)}</b> dari ${st.n} trade` : '-'}</td></tr>
       <tr><td>Profit rata-rata</td><td class="r">${st && st.n ? (st.exp >= 0 ? '+' : '') + st.exp.toFixed(2) + 'R / trade' : '-'}</td></tr>
       <tr><td>Ukuran posisi</td><td class="r">${f.qty.toPrecision(4)} ${esc(unit)} · ${usd(f.notional)}</td></tr>
