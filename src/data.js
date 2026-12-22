@@ -11,13 +11,14 @@ export const MARKETS = {
 };
 
 export const TIMEFRAMES = [
+  { key: '1m', label: '1m', binance: '1m', okx: '1m', td: '1min', ms: 6e4 },
   { key: '5m', label: '5m', binance: '5m', okx: '5m', td: '5min', ms: 3e5 },
   { key: '15m', label: '15m', binance: '15m', okx: '15m', td: '15min', ms: 9e5 },
   { key: '1h', label: '1H', binance: '1h', okx: '1H', td: '1h', ms: 36e5 },
   { key: '4h', label: '4H', binance: '4h', okx: '4H', td: '4h', ms: 144e5 },
   { key: '1d', label: '1D', binance: '1d', okx: '1D', td: '1day', ms: 864e5 },
 ];
-export const tfOf = (k) => TIMEFRAMES.find((t) => t.key === k) || TIMEFRAMES[2];
+export const tfOf = (k) => TIMEFRAMES.find((t) => t.key === k) || TIMEFRAMES.find((t) => t.key === '1h');
 
 async function getJson(url) {
   const r = await fetch(url);
@@ -31,8 +32,15 @@ export const baseOf = (sym) => sym.replace(/USDT$/, '');
 
 async function cryptoCandles(sym, tf, limit) {
   try {
-    const j = await getJson(`${BINANCE}?symbol=${sym}&interval=${tf.binance}&limit=${Math.min(limit, 1000)}`);
-    if (!Array.isArray(j)) throw new Error('data kosong');
+    let j = [], end = '';
+    while (j.length < limit) {
+      const n = Math.min(1000, limit - j.length);
+      const part = await getJson(`${BINANCE}?symbol=${sym}&interval=${tf.binance}&limit=${n}${end ? `&endTime=${end}` : ''}`);
+      if (!Array.isArray(part) || !part.length) break;
+      j = part.concat(j); end = part[0][0] - 1;
+      if (part.length < n) break;
+    }
+    if (!j.length) throw new Error('data kosong');
     return j.map((k) => ({ time: Math.floor(k[0] / 1000), open: +k[1], high: +k[2], low: +k[3], close: +k[4], volume: +k[5] }));
   } catch (e) {
     // cadangan: OKX (maks 300 candle per permintaan, sisanya dari history)

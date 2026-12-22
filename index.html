@@ -39,6 +39,17 @@
 
     <aside>
       <div class="card">
+        <div class="card-h">⚡ Entry BUY / SELL <small id="quickInfo"></small></div>
+        <div class="tfs" id="qModes" style="margin: 2px 0 8px"></div>
+        <div id="quick" class="setups"><p class="muted">Menghitung…</p></div>
+      </div>
+
+      <div class="card">
+        <div class="card-h">📰 News high impact <small><span id="newsInfo"></span> <button id="btnNews" style="padding:1px 6px">↻</button></small></div>
+        <div id="news" class="futures setups"><p class="muted">Memuat kalender…</p></div>
+      </div>
+
+      <div class="card">
         <div class="card-h">🎯 Setup probabilitas tinggi <small id="setupCount"></small></div>
         <div id="setups" class="setups"></div>
       </div>
@@ -118,5 +129,7 @@
   </dialog>
 
   <script type="module" src="/src/main.js"></script>
+  <script type="module" src="/src/quick.js"></script>
+  <script type="module" src="/src/news.js"></script>
 </body>
 </html>

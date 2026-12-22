@@ -1,0 +1,1 @@
+{ "rewrites": [{ "source": "/ff/:path*", "destination": "https://nfs.faireconomy.media/:path*" }] }
