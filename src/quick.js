@@ -146,7 +146,8 @@ export async function quickEntries(market, sym, modeKey, o = {}) {
         if (!b || b.win * 100 < minWin || !allow(s)) continue;
         const L = levels(s, A[s.i] || R.atr, b.buf, b.rr); if (!L) continue;
         if (items.some((u) => u.tf === tf && u.m === s.m && u.dir === s.dir && Math.abs(u.entry - s.entry) < 0.3 * R.atr)) continue;
-        items.push({ ...s, ...L, tf, st: b, rr: b.rr });
+        const far = [4, 8, 12].map((rr) => ({ rr, price: s.entry + s.dir * rr * L.risk, st: stats(c, A, sigs.filter((q) => q.m === s.m), b.buf, rr, fee, M.maxBars * 4) }));
+        items.push({ ...s, ...L, tf, st: b, rr: b.rr, far });
       }
     } catch (e) { errors.push(`${tfOf(tf).label}: ${e.message}`); }
   }
@@ -182,6 +183,7 @@ if (typeof document !== 'undefined' && document.getElementById('quick')) {
       return `<div class="setup ${buy ? 'long' : 'short'}" data-tf="${s.tf}">
         <div class="row"><span><span class="dir">${buy ? 'BUY' : 'SELL'}</span> · ${tfOf(s.tf).label} · ${esc(nameOf(s.m))}</span><span class="win ${winCls(s.st.win)}">${pct(s.st.win)}</span></div>
         <div class="muted">${s.kind === 'zona' ? 'Limit di' : 'Market sekarang'} <b>${fmt(s.entry)}</b> · SL ${fmt(s.sl)} · TP1 ${fmt(s.tp1)} · TP ${fmt(s.tp)}</div>
+        <div class="muted">${s.far.map((f) => `RR 1:${f.rr} ${fmt(f.price)} <b class="${winCls(f.st.win)}">${f.st.n ? pct(f.st.win) : '-'}</b>`).join(' · ')}</div>
         <div><span class="badge">${s.st.wins}/${s.st.n} kena TP</span><span class="badge v">RR 1:${s.rr}</span><span class="badge ${s.st.exp >= 0.3 ? 'g' : 'y'}">+${s.st.exp.toFixed(2)}R</span><span class="badge">SL ${slp.toFixed(2)}%</span><span class="badge">buffer ${s.st.buf} ATR</span></div>
       </div>`;
     }).join('') : `<p class="muted">Belum ada entry yang lolos sekarang (win rate ≥ ${C.minWin}%, min ${C.minN} trade, searah tren ${H}). Panel ini cek ulang otomatis.</p>`;
